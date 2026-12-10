@@ -1,0 +1,538 @@
+widget "fast-dns" {
+  meta { owl: 23; description: "35 public DNS servers by live ping: ad blocking, speed, privacy, family. Auto mode picks the fastest, for Linux and, over ADB, the phone's Private DNS."; version: "1.0"; license: "MIT"; category: "system" }
+  size: 3x2
+  minSize: 3x2
+
+  // ping is iputils; python and adb (android-tools) set the phone's Private DNS once the user pairs it.
+  requires { pacman: ["iputils", "gawk", "python", "android-tools"] }
+
+  // host is the name for Android's Private DNS (DNS over TLS), ip is for Linux and the ping.
+  // dot: answers only encrypted queries, so it works on the phone but not in /etc/resolv.conf.
+  let providers = [
+    { id: "adguard", name: "AdGuard", host: "dns.adguard-dns.com", ip: "94.140.14.14", cats: ["ads", "security"], dot: false, desc: "blocks ads, trackers and malicious sites" },
+    { id: "adguard-fam", name: "AdGuard Family", host: "family.adguard-dns.com", ip: "94.140.14.15", cats: ["ads", "family"], dot: false, desc: "ads, adult content, safe search" },
+    { id: "adguard-nf", name: "AdGuard Unfiltered", host: "unfiltered.adguard-dns.com", ip: "94.140.14.140", cats: ["privacy"], dot: false, desc: "no blocking" },
+    { id: "mullvad-ad", name: "Mullvad Adblock", host: "adblock.dns.mullvad.net", ip: "194.242.2.3", cats: ["ads", "privacy"], dot: true, desc: "blocks ads and trackers" },
+    { id: "mullvad-base", name: "Mullvad Base", host: "base.dns.mullvad.net", ip: "194.242.2.4", cats: ["ads", "security", "privacy"], dot: true, desc: "ads, trackers and malicious sites" },
+    { id: "mullvad-ext", name: "Mullvad Extended", host: "extended.dns.mullvad.net", ip: "194.242.2.5", cats: ["ads", "security"], dot: true, desc: "Base plus social media" },
+    { id: "mullvad-fam", name: "Mullvad Family", host: "family.dns.mullvad.net", ip: "194.242.2.6", cats: ["ads", "family"], dot: true, desc: "Base plus adult content and gambling" },
+    { id: "mullvad-all", name: "Mullvad All", host: "all.dns.mullvad.net", ip: "194.242.2.9", cats: ["ads", "security", "family"], dot: true, desc: "all of Mullvad's filters at once" },
+    { id: "mullvad", name: "Mullvad", host: "dns.mullvad.net", ip: "194.242.2.2", cats: ["privacy"], dot: true, desc: "no blocking, Sweden" },
+    { id: "controld-ad", name: "Control D Ads", host: "p2.freedns.controld.com", ip: "76.76.2.2", cats: ["ads", "security"], dot: false, desc: "ads, trackers and malicious sites" },
+    { id: "controld-soc", name: "Control D Social", host: "p3.freedns.controld.com", ip: "76.76.2.3", cats: ["ads"], dot: false, desc: "ads plus social media" },
+    { id: "controld-fam", name: "Control D Family", host: "family.freedns.controld.com", ip: "76.76.2.4", cats: ["family"], dot: false, desc: "adult content, safe search" },
+    { id: "controld-mal", name: "Control D Malware", host: "p1.freedns.controld.com", ip: "76.76.2.1", cats: ["security"], dot: false, desc: "malicious sites only" },
+    { id: "controld", name: "Control D", host: "p0.freedns.controld.com", ip: "76.76.2.0", cats: ["speed"], dot: false, desc: "no blocking" },
+    { id: "dns4eu-noads", name: "DNS4EU No ads", host: "noads.joindns4.eu", ip: "86.54.11.13", cats: ["ads", "security", "privacy"], dot: false, desc: "European, ads and malicious sites" },
+    { id: "dns4eu-child", name: "DNS4EU Child", host: "child-noads.joindns4.eu", ip: "86.54.11.11", cats: ["ads", "family"], dot: false, desc: "European, ads and adult content" },
+    { id: "dns4eu", name: "DNS4EU Protective", host: "protective.joindns4.eu", ip: "86.54.11.1", cats: ["security", "privacy"], dot: false, desc: "European, malicious sites" },
+    { id: "dns4eu-nf", name: "DNS4EU Unfiltered", host: "unfiltered.joindns4.eu", ip: "86.54.11.100", cats: ["speed", "privacy"], dot: false, desc: "European, no blocking" },
+    { id: "cloudflare", name: "Cloudflare", host: "one.one.one.one", ip: "1.1.1.1", cats: ["speed", "privacy"], dot: false, desc: "fast, no blocking" },
+    { id: "cloudflare-sec", name: "Cloudflare Security", host: "security.cloudflare-dns.com", ip: "1.1.1.2", cats: ["speed", "security"], dot: false, desc: "fast, blocks malicious sites" },
+    { id: "cloudflare-fam", name: "Cloudflare Family", host: "family.cloudflare-dns.com", ip: "1.1.1.3", cats: ["family"], dot: false, desc: "malicious sites and adult content" },
+    { id: "google", name: "Google", host: "dns.google", ip: "8.8.8.8", cats: ["speed"], dot: false, desc: "fast, no blocking" },
+    { id: "quad9", name: "Quad9", host: "dns.quad9.net", ip: "9.9.9.9", cats: ["security", "privacy"], dot: false, desc: "blocks malicious sites, Switzerland" },
+    { id: "quad9-ecs", name: "Quad9 ECS", host: "dns11.quad9.net", ip: "9.9.9.11", cats: ["security", "speed"], dot: false, desc: "as Quad9, finds nearer CDN servers" },
+    { id: "quad9-nf", name: "Quad9 Unfiltered", host: "dns10.quad9.net", ip: "9.9.9.10", cats: ["privacy"], dot: false, desc: "no blocking" },
+    { id: "cb-sec", name: "CleanBrowsing Security", host: "security-filter-dns.cleanbrowsing.org", ip: "185.228.168.9", cats: ["security"], dot: false, desc: "malicious and phishing sites" },
+    { id: "cb-adult", name: "CleanBrowsing Adult", host: "adult-filter-dns.cleanbrowsing.org", ip: "185.228.168.10", cats: ["family"], dot: false, desc: "adult content" },
+    { id: "cb-fam", name: "CleanBrowsing Family", host: "family-filter-dns.cleanbrowsing.org", ip: "185.228.168.168", cats: ["family"], dot: false, desc: "the strictest family filter" },
+    { id: "cira", name: "CIRA Shield", host: "protected.canadianshield.cira.ca", ip: "149.112.121.20", cats: ["security"], dot: false, desc: "Canadian, malicious and phishing sites" },
+    { id: "cira-fam", name: "CIRA Family", host: "family.canadianshield.cira.ca", ip: "149.112.121.30", cats: ["family"], dot: false, desc: "Canadian, also adult content" },
+    { id: "dnssb", name: "DNS.SB", host: "dot.sb", ip: "185.222.222.222", cats: ["privacy"], dot: false, desc: "no blocking" },
+    { id: "digiges", name: "Digitale Gesellschaft", host: "dns.digitale-gesellschaft.ch", ip: "185.95.218.42", cats: ["privacy"], dot: true, desc: "non-profit, Switzerland" },
+    { id: "applied", name: "Applied Privacy", host: "dot1.applied-privacy.net", ip: "146.255.56.98", cats: ["privacy"], dot: true, desc: "non-profit, Austria" },
+    { id: "libredns", name: "LibreDNS", host: "dot.libredns.gr", ip: "116.202.176.26", cats: ["privacy"], dot: true, desc: "non-profit, no blocking" },
+    { id: "uncensored", name: "UncensoredDNS", host: "anycast.uncensoreddns.org", ip: "91.239.100.100", cats: ["privacy"], dot: true, desc: "no blocking, Denmark" }
+  ]
+  let tabs = [
+    { id: "all", label: "all" },
+    { id: "ads", label: "ad blocking" },
+    { id: "speed", label: "speed" },
+    { id: "privacy", label: "privacy" },
+    { id: "security", label: "security" },
+    { id: "family", label: "family" }
+  ]
+
+  // Every server at once: {"t": when, "ms": {"1.1.1.1": 12.3, "9.9.9.9": null, ...}}
+  source pings = cmd("printf '{\"t\":%s,\"ms\":{' $(date +%s); for ip in $(echo ${sh(join(providers.map(p => p.ip), " "))}); do ( t=$(ping -n -q -c 3 -i 0.2 -W 1 $ip 2>/dev/null | awk -F/ '/^rtt/ {print $5}'); [ -n \"$t\" ] || t=null; printf '\"%s\":%s\\n' $ip $t ) & done | paste -sd, -; printf '}}'") every 10m json timeout 20s
+  source resolv = file("/etc/resolv.conf")
+  // The phone's Private DNS. This writes the helper to a file, which the buttons and auto run too, and reads the
+  // setting. The helper leaves the phone alone until the user pairs it. It checks a server before setting it,
+  // and puts the old one back if the phone can't look up names.
+  source phone = cmd("""
+    d=~/.local/state/dns-widget; mkdir -p $d; cat > $d/helper.new <<'PY'
+    # Sets the phone's Private DNS over ADB: pair | status | connect | set HOST | reset | unlink
+    import fcntl, json, os, re, socket, ssl, struct, subprocess, sys, time
+
+    HOME = os.path.expanduser("~")
+    ADB = os.environ.get("DNS_PHONE_ADB", "/usr/bin/adb")
+    STATE = os.environ.get("DNS_PHONE_STATE", HOME + "/.local/state/dns-widget")
+    # A private socket file instead of localhost:5037, which any app on the phone could use.
+    ENV = dict(os.environ, ADB_SERVER_SOCKET=f"localfilesystem:{HOME}/.android/dns.sock", ADB_MDNS_AUTO_CONNECT="")
+    HOSTNAME = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z][a-z0-9-]*")
+
+
+    class Fail(Exception):
+        pass
+
+
+    def load(name):
+        try:
+            with open(f"{STATE}/{name}") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+
+    def save(name, value):
+        with open(f"{STATE}/{name}.tmp", "w") as f:
+            json.dump(value, f)
+        os.replace(f"{STATE}/{name}.tmp", f"{STATE}/{name}")
+
+
+    def adb(*args, timeout=4):
+        try:
+            r = subprocess.run([ADB, *args], env=ENV, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+            return r.returncode, (r.stdout + r.stderr).strip()
+        except subprocess.TimeoutExpired:
+            return 124, "timed out"
+        except OSError as e:
+            return 127, str(e)
+
+
+    def is_adbd(port):
+        # adbd answers a CNXN message with STLS (wireless debugging) or AUTH (port 5555).
+        data = b"host::\0"
+        cnxn = 0x4E584E43
+        msg = struct.pack("<6I", cnxn, 0x01000001, 4096, len(data), sum(data), cnxn ^ 0xFFFFFFFF) + data
+        try:
+            with socket.create_connection(("127.0.0.1", port), 0.5) as s:
+                s.settimeout(0.7)
+                s.sendall(msg)
+                return s.recv(4) in (b"STLS", b"AUTH", b"CNXN")
+        except OSError:
+            return False
+
+
+    def local_ip():
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("1.1.1.1", 53))
+                return s.getsockname()[0]
+        except OSError:
+            return None
+
+
+    def scan():
+        for port in range(30000, 61000):
+            with socket.socket() as s:
+                s.settimeout(0.3)
+                is_open = s.connect_ex(("127.0.0.1", port)) == 0
+            if is_open and is_adbd(port):
+                yield port
+
+
+    def try_port(port):
+        dev = f"127.0.0.1:{port}"
+        adb("connect", dev)
+        if adb("-s", dev, "get-state", timeout=3)[1] == "device":
+            save("port", port)
+            return dev
+        adb("disconnect", dev, timeout=2)
+        return None
+
+
+    def connect(search=False):
+        last = load("port")
+        for port in dict.fromkeys(p for p in (5555, last) if p):
+            if is_adbd(port) and (dev := try_port(port)):
+                return dev
+        # Wireless debugging changes its port; look for it once per network, or when asked.
+        here = local_ip()
+        if search or load("searched") != here:
+            for port in scan():
+                if port != last and (dev := try_port(port)):
+                    return dev
+            save("searched", here)
+        return None
+
+
+    def shell(dev, *args, timeout=4):
+        code, out = adb("-s", dev, "shell", *args, timeout=timeout)
+        if code:
+            raise Fail(f"adb: {out[:120]}")
+        return out
+
+
+    def read(dev):
+        out = shell(dev, "settings get global private_dns_mode; settings get global private_dns_specifier")
+        mode, host = (None if x.strip() in ("null", "") else x.strip() for x in (out.splitlines() + ["", ""])[:2])
+        return {"mode": mode, "host": host}
+
+
+    def write(dev, cfg):
+        def put(key, value):
+            if value is None:
+                shell(dev, "settings", "delete", "global", key)
+            else:
+                shell(dev, "settings", "put", "global", key, value)
+        # The name first, then the mode, so the phone never uses an old name.
+        put("private_dns_specifier", cfg["host"])
+        put("private_dns_mode", cfg["mode"])
+
+
+    def dot_works(host):
+        # Does the server answer an encrypted query (port 853) from this network?
+        q = struct.pack(">6H", 7, 256, 1, 0, 0, 0) + b"\x07example\x03com\0" + struct.pack(">2H", 1, 1)
+        try:
+            with socket.create_connection((host, 853), 3) as c:
+                with ssl.create_default_context().wrap_socket(c, server_hostname=host) as t:
+                    t.sendall(struct.pack(">H", len(q)) + q)
+                    d = b""
+                    while len(d) < 14:
+                        part = t.recv(2048)
+                        if not part:
+                            return False
+                        d += part
+                    return d[5] & 15 == 0
+        except OSError:
+            return False
+
+
+    def phone_resolves(dev):
+        # Can the phone itself still look up a name with the new setting?
+        end = time.monotonic() + 8
+        while time.monotonic() < end:
+            time.sleep(1)
+            out = adb("-s", dev, "shell", "ping", "-c", "1", "-W", "1", "example.com", timeout=3)[1]
+            if out.startswith("PING "):
+                return True
+        return False
+
+
+    def set_host(host):
+        if not HOSTNAME.fullmatch(host):
+            raise Fail("not a valid server name")
+        if not dot_works(host):
+            raise Fail(f"{host} does not answer on this network; nothing changed")
+        dev = connect()
+        if not dev:
+            raise Fail("not connected to the phone")
+        before = read(dev)
+        if before == {"mode": "hostname", "host": host}:
+            return
+        if load("original") is None:
+            save("original", before)
+        try:
+            write(dev, {"mode": "hostname", "host": host})
+            good = read(dev) == {"mode": "hostname", "host": host} and phone_resolves(dev)
+        except Fail:
+            good = False
+        if not good:
+            write(dev, before)
+            raise Fail(f"{host} did not work on the phone; the previous DNS is back")
+
+
+    def reset():
+        original = load("original")
+        if original is None:
+            return
+        dev = connect()
+        if not dev:
+            raise Fail("not connected to the phone")
+        write(dev, original)
+        os.remove(f"{STATE}/original")
+
+
+    def pair():
+        print('''
+    Connect this Linux to the phone (wireless debugging)
+
+    This gives Linux wide access to the phone, as a computer on USB has.
+    The widget uses it only for the Private DNS setting. Turn wireless
+    debugging off, or tap "disconnect" in the widget, to end it.
+
+    1. Be on a Wi-Fi network you trust.
+    2. Settings > About phone (> Software information):
+       tap "Build number" 7 times.
+    3. Settings > Developer options: turn on "Wireless debugging".
+    4. Keep Settings open in a pop-up window or split screen over this
+       terminal: the pairing code ends when you leave Settings.
+    5. Tap the words "Wireless debugging", then
+       "Pair device with pairing code".
+    ''')
+        port = input("Port (the number after the colon, by the code): ").strip().rsplit(":", 1)[-1]
+        code = re.sub("[^0-9]", "", input("6-digit code: "))
+        if not port.isdigit() or not 0 < int(port) < 65536 or len(code) != 6:
+            raise Fail("that port or code isn't right; try again")
+        rc, out = adb("pair", f"127.0.0.1:{port}", code, timeout=20)
+        if rc or "Successfully paired" not in out:
+            raise Fail(f"pairing failed: {out}")
+        print("Paired. Looking for the connection...")
+        time.sleep(1)
+        dev = connect(True)
+        if not dev:
+            raise Fail("paired, but no connection; check that wireless debugging is still on")
+        save("paired", True)
+        print("Connected.")
+        print('''
+    Wireless debugging stops when you leave Wi-Fi. For mobile data, port
+    5555 can stay open until the phone restarts ("USB debugging" must be on
+    too). Other devices on your network can see that port, but only ones you
+    approve can connect. Approve this one if the phone asks, and no others.
+    ''')
+        if input("Open port 5555? [y/N] ").strip().lower() in ("y", "yes"):
+            print(adb("-s", dev, "tcpip", "5555", timeout=8)[1])
+            for _ in range(15):
+                time.sleep(2)
+                if is_adbd(5555) and try_port(5555):
+                    print("Port 5555 works.")
+                    break
+            else:
+                print("Port 5555 didn't answer; it still works on Wi-Fi.")
+        print("Done. Go back to the widget and tap \"measure\".")
+
+
+    def main():
+        cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+        os.makedirs(STATE, mode=0o700, exist_ok=True)
+        off = {"paired": False, "ok": False, "mode": None, "host": None, "changed": False}
+        if cmd == "status" and not load("paired"):
+            return print(json.dumps(off))
+        with open(f"{STATE}/lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                if cmd == "status":
+                    res = dict(off, paired=True, changed=load("original") is not None)
+                    try:
+                        if dev := connect():
+                            res.update(read(dev), ok=True)
+                            if res["mode"] != "hostname":
+                                res["host"] = None
+                    except Fail:
+                        pass
+                    return print(json.dumps(res))
+                if cmd == "pair":
+                    return pair()
+                if cmd == "connect":
+                    if not connect(True):
+                        raise Fail("no connection; turn on wireless debugging, or pair again")
+                elif cmd == "set":
+                    set_host(args[0])
+                elif cmd == "reset":
+                    reset()
+                elif cmd == "unlink":
+                    reset()
+                    for name in ("paired", "port", "searched"):
+                        if os.path.exists(f"{STATE}/{name}"):
+                            os.remove(f"{STATE}/{name}")
+                    adb("kill-server")
+                print("ok")
+            except Fail as e:
+                print(e)
+            except (KeyboardInterrupt, EOFError):
+                print("stopped")
+
+
+    main()
+    PY
+    mv $d/helper.new $d/helper.py; python3 -I $d/helper.py status
+  """) every 10m json timeout 30s
+
+  state sel = "cloudflare" persist
+  state auto = false persist
+  state autoCat = "all" persist
+  state autoAt = 0 persist     // when auto last changed something
+  state tab = "all"
+  state byPing = true
+  state copied = ""
+  state result = null          // what the helper last said: "ok" or why not
+
+  let all = providers.map(p => { id: p.id, name: p.name, host: p.host, ip: p.ip, cats: p.cats, dot: p.dot, desc: p.desc, ms: get(pings.ms ?? {}, p.ip) })
+  let current = all.find(p => p.id == sel) ?? all[0]
+  let ranked = all.filter(p => p.ms != null).sortBy(p => p.ms)
+  let shown = (byPing ? all.sortBy(p => p.ms ?? 99999) : all.sortBy(p => lower(p.name))).filter(p => tab == "all" || contains(p.cats, tab))
+
+  let linuxIp = words(lines(resolv).find(l => startsWith(l, "nameserver")) ?? "")[1]
+  let linuxOwn = resolv != null && !contains(resolv, "Written by omalauncher")
+  let linuxName = (providers.find(p => p.ip == linuxIp) ?? {name: linuxIp}).name
+  let phoneOn = phone.ok == true
+  let phoneName = phone.host == null ? (phone.mode == "off" ? "off" : "automatic") : (providers.find(p => p.host == phone.host) ?? {name: phone.host}).name
+
+  // Auto: the lowest ping after each measurement. It stays with a server until another is 5 ms faster and
+  // changes at most every 5 minutes, so it doesn't jump with every wobble.
+  let pool = ranked.filter(p => (phoneOn || !p.dot) && (autoCat == "all" || contains(p.cats, autoCat)))
+  let best = pool[0]
+  let stay = pool.find(p => p.id == sel && p.ms - best.ms < 5)
+  let tick = pings == null || resolv == null || phone == null ? null : "${pings.t} ${phone.ok} ${phone.host}"
+  on tick first {
+    if auto && best != null && (autoAt == 0 || pings.t - autoAt >= 300) {
+      let target = stay ?? best
+      let forLinux = !target.dot && linuxIp != target.ip
+      let forPhone = phoneOn && phone.host != target.host
+      sel = target.id
+      if forLinux || forPhone { autoAt = pings.t }
+      if forLinux { run("[ -f ~/.cache/resolv.conf.dns-widget ] || { mkdir -p ~/.cache; cp /etc/resolv.conf ~/.cache/resolv.conf.dns-widget; }; printf 'nameserver %s\\n' ${sh(target.ip)} > /etc/resolv.conf") }
+      if forPhone { result = run("python3 -I ~/.local/state/dns-widget/helper.py set ${sh(target.host)}") }
+    }
+  }
+
+  component Ms(v, small = true) {
+    Text {
+      text: v == null ? (pings == null ? "…" : "—") : "${round(v)} ms"
+      style: small ? "small" : "body"
+      color: v == null ? muted : v > 80 ? red : v > 40 ? yellow : green
+    }
+  }
+
+  onTap: screen()
+
+  Column {
+    gap: 2
+    Row {
+      Text { text: auto ? "DNS · auto" : "DNS"; style: muted; weight: 1 }
+      Ms { v: current.ms }
+    }
+    Text { text: current.name; fontSize: len(current.name) > 12 ? 16 : 22; maxLines: 1 }
+    Text { text: current.host; font: mono; fontSize: 11; color: accent; maxLines: 1 }
+    Spacer { weight: 1 }
+    Text {
+      text: pings == null ? "measuring…" : ranked[0] == null ? "offline" : "best ${round(ranked[0].ms)} ms: ${ranked[0].name}"
+      style: small; color: muted; maxLines: 1
+    }
+  }
+
+  screen {
+    title: "DNS servers"
+    Column {
+      lazy: true
+      gap: 8
+      padding: [12, 8]
+      onPull: refresh()
+
+      Column {
+        gap: 6
+        padding: 12
+        background: alpha(accent, 0.12)
+        radius: 8 * corners
+        Row {
+          Text { text: current.name; style: title; weight: 1; maxLines: 1 }
+          Ms { v: current.ms; small: false }
+        }
+        Text { text: current.host; font: mono; fontSize: 13; color: accent }
+        Flow {
+          gap: 6
+          if phoneOn {
+            Button { text: "set on phone"; onTap: { auto = false; result = "setting…"; result = run("python3 -I ~/.local/state/dns-widget/helper.py set ${sh(current.host)}") } }
+          }
+          if !current.dot {
+            Button {
+              text: "set in Linux"
+              onTap: { auto = false; run("[ -f ~/.cache/resolv.conf.dns-widget ] || { mkdir -p ~/.cache; cp /etc/resolv.conf ~/.cache/resolv.conf.dns-widget; }; printf 'nameserver %s\\n' ${sh(current.ip)} > /etc/resolv.conf") }
+            }
+          }
+          Button { text: copied == current.host ? "copied ✓" : "copy"; onTap: { copy(current.host); copied = current.host } }
+        }
+        if current.dot {
+          Text { text: "Encrypted only: works as the phone's Private DNS, not in Linux."; style: small; color: yellow }
+        }
+      }
+
+      Column {
+        gap: 8
+        padding: 12
+        radius: 8 * corners
+        background: alpha(foreground, 0.04)
+        border: auto ? 1 : 0
+        borderColor: accent
+        Row {
+          Text { text: "auto: lowest ping"; weight: 1 }
+          Button {
+            text: auto ? "on" : "off"; color: auto ? green : muted
+            onTap: { auto = !auto; autoAt = 0; haptic("light"); refresh() }
+          }
+        }
+        if auto {
+          Text { text: "choose among"; style: small; color: muted }
+          Flow {
+            gap: 6
+            for t in tabs key t.id {
+              Text {
+                text: t.label; style: small; padding: [12, 6]; radius: 3 * corners
+                color: autoCat == t.id ? background : foreground
+                background: autoCat == t.id ? accent : alpha(foreground, 0.08)
+                onTap: { autoCat = t.id; autoAt = 0; refresh() }
+              }
+            }
+          }
+        }
+        Row {
+          Text { text: "Linux"; color: muted; width: 56 }
+          Text { text: linuxName ?? "…"; weight: 1; maxLines: 1 }
+          if linuxOwn {
+            Button { text: "undo"; onTap: { auto = false; run("[ -f ~/.cache/resolv.conf.dns-widget ] && mv ~/.cache/resolv.conf.dns-widget /etc/resolv.conf") } }
+          }
+        }
+        Row {
+          Text { text: "phone"; color: muted; width: 56 }
+          Text {
+            text: phone == null ? "…" : phoneOn ? phoneName : phone.paired ? "not reachable" : "not connected"
+            weight: 1; maxLines: 1
+          }
+          if phone.paired && !phoneOn {
+            Button { text: "reconnect"; onTap: { result = "looking…"; result = run("python3 -I ~/.local/state/dns-widget/helper.py connect") } }
+          }
+          if phoneOn && phone.changed {
+            Button { text: "undo"; onTap: { auto = false; result = run("python3 -I ~/.local/state/dns-widget/helper.py reset") } }
+          }
+        }
+        if result != null && result != "ok" { Text { text: result; style: small; color: yellow } }
+        if phone != null && !phoneOn {
+          Text { text: "Android lets no app change its DNS. Copy a name into Settings › Private DNS, or connect over ADB once and it's set from here."; style: small; color: muted }
+          Button { text: phone.paired ? "pair again" : "connect phone (ADB)"; onTap: terminal("python3 -I ~/.local/state/dns-widget/helper.py pair; read -rsp 'Press Enter to close'", "connect phone") }
+        }
+        if phoneOn {
+          Button { text: "disconnect phone"; color: muted; onTap: { auto = false; result = run("python3 -I ~/.local/state/dns-widget/helper.py unlink") } }
+        }
+      }
+
+      Flow {
+        gap: 6
+        for t in tabs key t.id {
+          Text {
+            text: t.label; style: small; padding: [12, 6]; radius: 3 * corners
+            color: tab == t.id ? background : foreground
+            background: tab == t.id ? accent : alpha(foreground, 0.08)
+            onTap: tab = t.id
+          }
+        }
+      }
+      Row {
+        Text { text: "${len(shown)} servers"; style: small; color: muted; weight: 1 }
+        Text { text: byPing ? "by ping" : "by name"; style: small; color: accent; padding: [8, 4]; onTap: byPing = !byPing }
+        Text { text: "measure"; style: small; color: accent; padding: [8, 4]; onTap: refresh() }
+      }
+
+      for p in shown key p.id {
+        Row {
+          gap: 10
+          padding: [10, 8]
+          radius: 8 * corners
+          border: p.id == sel ? 1 : 0
+          borderColor: accent
+          background: p.id == sel ? alpha(accent, 0.10) : alpha(foreground, 0.04)
+          onTap: { auto = false; sel = p.id; copy(p.host); copied = p.host; haptic("light") }
+          Column {
+            weight: 1
+            gap: 1
+            Text { text: p.name; maxLines: 1 }
+            Text { text: p.desc; style: small; color: muted; maxLines: 2 }
+            Text { text: p.host; font: mono; fontSize: 11; color: p.id == sel ? accent : muted; maxLines: 1 }
+          }
+          Ms { v: p.ms }
+        }
+      }
+    }
+  }
+}
