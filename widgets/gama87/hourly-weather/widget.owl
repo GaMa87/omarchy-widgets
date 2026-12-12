@@ -4,7 +4,7 @@ widget "hourly weather" {
   size: 6x7
   minSize: 4x3
   requires { pacman: ["python"] }
-  meta { description: "Today's weather hour by hour, blended from nine forecast models, with a dot map of the country. Tap an hour to see the map then, or play the day."; version: "2.0"; license: "MIT"; category: "world"; owl: 24 }
+  meta { description: "Today's weather hour by hour, blended from nine forecast models, with a dot map of the country. Tap an hour to see the map then, or play the day."; version: "2.1"; license: "MIT"; category: "world"; owl: 24 }
 
   // Every text a person reads; the phone's language picks the set, English where it has none.
   strings {
@@ -63,8 +63,8 @@ widget "hourly weather" {
   let byCity = city != ""
   let notFound = byCity && found != null && hit == null
   let spot = byCity
-    ? (hit == null ? null : {lat: hit.latitude, lon: hit.longitude, name: replace(replace(hit.name, "Mestna občina ", ""), "Občina ", ""), land: hit.country})
-    : pos.lat == null ? null : {lat: pos.lat, lon: pos.lon, name: str.here, land: null}
+    ? (hit == null ? null : {lat: hit.latitude, lon: hit.longitude, name: replace(replace(hit.name, "Mestna občina ", ""), "Občina ", ""), land: hit.country, elev: hit.elevation})
+    : pos.lat == null ? null : {lat: pos.lat, lon: pos.lon, name: str.here, land: null, elev: null}
 
   // ── The forecast ──
   // The blend of all models, or one of the four main ones (which the map has too).
@@ -304,12 +304,17 @@ widget "hourly weather" {
 
     def main():
         lat, lon, choice = float(sys.argv[1]), float(sys.argv[2]), sys.argv[3]
+        # The place's own height, when the geocoder knows it. Without it Open-Meteo takes the terrain's at the
+        # point, and the middle of an island or a district can be a mountain: Tenerife's is 1866 m, 10° colder
+        # than its towns.
+        elev = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] not in ("", "null") else None
+        height = "" if elev is None else "&elevation=%.0f" % float(elev)
         os.makedirs(CACHE, exist_ok=True)
         prune()
         chosen = lambda models: [(m, w) for m, w in models if choice in ("mix", m)] or models
-        point = cached_json("point-%.2f-%.2f.json" % (lat, lon),
+        point = cached_json("point-%.2f-%.2f%s.json" % (lat, lon, "" if elev is None else "-%.0fm" % float(elev)),
                             API + "?" + coords([(lat, lon)]) + "&hourly=" + VARS + ",is_day&models=" + ",".join(m for m, _ in MODELS)
-                            + "&timezone=auto&timeformat=unixtime&forecast_days=2", 1800)
+                            + height + "&timezone=auto&timeformat=unixtime&forecast_days=2", 1800)
         if point is None:
             print(json.dumps({"error": "offline", "lat": lat, "lon": lon, "model": choice}))
             return
@@ -344,7 +349,7 @@ widget "hourly weather" {
 
     main()
   """
-  source fc = cmd(spot == null ? "echo {}" : "python3 -I -c ${sh(wxScript)} ${fixed(spot.lat, 2)} ${fixed(spot.lon, 2)} ${sh(model)}") every 10m timeout 150s json
+  source fc = cmd(spot == null ? "echo {}" : "python3 -I -c ${sh(wxScript)} ${fixed(spot.lat, 2)} ${fixed(spot.lon, 2)} ${sh(model)} ${spot.elev == null ? "" : fixed(spot.elev, 0)}") every 10m timeout 150s json
   // After a change of place or model the source still holds the previous answer until the new one comes.
   let fits = spot != null && fc.lat != null && abs(fc.lat - num(fixed(spot.lat, 2))) < 0.01 && abs(fc.lon - num(fixed(spot.lon, 2))) < 0.01 && fc.model == model
   let zone = fits ? fc.zone : null
